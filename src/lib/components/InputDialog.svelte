@@ -1,0 +1,179 @@
+<script>
+  /**
+   * @type {{
+   *   open: boolean,
+   *   title: string,
+   *   label?: string,
+   *   placeholder?: string,
+   *   defaultValue?: string,
+   *   confirmLabel?: string,
+   *   cancelLabel?: string,
+   *   onConfirm: (value: string) => void,
+   *   onCancel: () => void,
+   * }}
+   */
+  let {
+    open,
+    title,
+    label = '',
+    placeholder = '',
+    defaultValue = '',
+    confirmLabel = 'OK',
+    cancelLabel = 'Cancelar',
+    onConfirm,
+    onCancel,
+  } = $props();
+
+  let value = $state('');
+  /** @type {HTMLInputElement | undefined} */
+  let inputEl = $state();
+
+  $effect(() => {
+    if (open) {
+      value = defaultValue;
+      queueMicrotask(() => {
+        inputEl?.focus();
+        inputEl?.select();
+      });
+    }
+  });
+
+  /** @param {KeyboardEvent} ev */
+  function handleKeydown(ev) {
+    if (!open) return;
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      onConfirm(value);
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      onCancel();
+    }
+  }
+
+  function handleBackdrop() {
+    onCancel();
+  }
+</script>
+
+{#if open}
+  <div class="backdrop" onmousedown={handleBackdrop} role="presentation"></div>
+  <div
+    class="dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-label={title}
+    tabindex="-1"
+    onmousedown={(e) => e.stopPropagation()}
+  >
+    <h2>{title}</h2>
+    {#if label}<label for="dialog-input">{label}</label>{/if}
+    <input
+      id="dialog-input"
+      bind:this={inputEl}
+      bind:value
+      {placeholder}
+      onkeydown={handleKeydown}
+      spellcheck="false"
+      autocomplete="off"
+    />
+    <div class="actions">
+      <button type="button" class="secondary" onclick={onCancel}>
+        {cancelLabel}
+      </button>
+      <button type="button" class="primary" onclick={() => onConfirm(value)}>
+        {confirmLabel}
+      </button>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.25);
+    z-index: 500;
+    backdrop-filter: blur(2px);
+  }
+
+  .dialog {
+    position: fixed;
+    top: 28%;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 380px;
+    max-width: calc(100vw - 32px);
+    padding: 18px 20px 16px;
+    background: var(--bg-dropdown);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: var(--shadow-floating);
+    z-index: 501;
+    font-family: var(--font-ui);
+    color: var(--text-primary);
+  }
+
+  h2 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  label {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+  }
+
+  input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text-primary);
+    background: var(--bg-editor);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    outline: none;
+    transition: border-color 0.12s ease;
+  }
+  input:focus {
+    border-color: var(--accent-color);
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  button {
+    padding: 6px 14px;
+    font-family: inherit;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: default;
+    transition: background 0.12s ease;
+  }
+
+  button.secondary {
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+  }
+  button.secondary:hover {
+    background: var(--bg-hover);
+  }
+
+  button.primary {
+    background: var(--accent-color);
+    color: white;
+    border: 0;
+  }
+  button.primary:hover {
+    filter: brightness(0.95);
+  }
+</style>
