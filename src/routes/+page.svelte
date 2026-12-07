@@ -21,6 +21,8 @@
   import { fileList } from '$lib/stores/fileList.svelte.js';
   import { pickFolder } from '$lib/utils/files.js';
   import { flushAll, checkExternalAll } from '$lib/utils/openDocs.js';
+  import { toast } from '$lib/stores/toast.svelte.js';
+  import Toast from '$lib/components/Toast.svelte';
   import {
     findInTextarea,
     replaceInTextarea,
@@ -29,6 +31,8 @@
     replaceSelection,
     replaceAllInElement,
     replaceAllInEditor,
+    findInEditor,
+    replaceInEditor,
   } from '$lib/utils/find.js';
 
   /** @type {import('@tiptap/core').Editor | null} */
@@ -54,6 +58,7 @@
       appState.externalFile = path;
     } catch (err) {
       console.error('Falha a abrir ficheiro externo:', err);
+      toast.error('Não foi possível abrir o ficheiro.');
     }
   }
 
@@ -88,8 +93,13 @@
       if (cancelled) extra.forEach((u) => u());
       else unlisteners.push(...extra);
 
-      const saved = await appState.loadSavedFolder();
-      if (saved) await fileList.refresh(saved);
+      try {
+        const saved = await appState.loadSavedFolder();
+        if (saved) await fileList.refresh(saved);
+      } catch (err) {
+        console.error('Falha a restaurar a pasta:', err);
+        toast.error('Não foi possível abrir a última pasta.');
+      }
 
       const fn = await listen('open-file', async (ev) => {
         await openExternalFile(String(ev.payload));
@@ -181,11 +191,6 @@
       document.querySelector('textarea.raw-editor')
     );
   }
-  function getProseMirror() {
-    return /** @type {HTMLElement | null} */ (
-      document.querySelector('.ProseMirror')
-    );
-  }
 
   /**
    * @param {string} q
@@ -200,7 +205,10 @@
     } else if (appState.rawMode) {
       ok = findInTextarea(getTextarea(), q, dir);
     } else {
-      ok = findInWindow(window, q, dir);
+      // Procurar só no documento: o window.find apanhava texto da sidebar.
+      const res = findInEditor(editor, q, dir);
+      ok = !!res;
+      if (res) findMessage = `${res.index + 1} de ${res.total}`;
     }
     if (!ok) findMessage = 'Sem resultados';
   }
@@ -224,7 +232,7 @@
     } else if (appState.rawMode) {
       replaced = replaceInTextarea(getTextarea(), q, r);
     } else {
-      replaced = replaceSelection(document, q, r, getProseMirror());
+      replaced = replaceInEditor(editor, q, r);
     }
     // Avançar para o próximo match (substituiu ou não)
     doFind(q, 'forward');
@@ -324,6 +332,8 @@
   onmousedown={handleDragStart}
   ondblclick={handleToggleMaximize}
 ></div>
+
+<Toast />
 
 <FindBar
   open={findOpen}

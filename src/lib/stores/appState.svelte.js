@@ -34,6 +34,8 @@ class AppState {
   zoom = $state(1.0);
   /** Raw markdown vs preview WYSIWYG — volátil por sessão */
   rawMode = $state(false);
+  /** Aviso a mostrar no ecrã de boas-vindas (ex.: a pasta desapareceu). */
+  notice = $state('');
 
   async loadSavedFolder() {
     const store = await getStore();
@@ -47,7 +49,14 @@ class AppState {
       this.zoom = zoom;
     }
     if (saved) {
-      await invoke('allow_folder_scope', { path: saved });
+      try {
+        await invoke('allow_folder_scope', { path: saved });
+      } catch (err) {
+        // A pasta foi apagada, movida ou renomeada desde a última vez.
+        console.error('Pasta guardada indisponível:', err);
+        await this.forgetFolder(saved);
+        return null;
+      }
       this.folderPath = saved;
       // Garantir que a pasta atual está no histórico (primeira corrida após a
       // feature ser introduzida, a lista pode estar vazia).
@@ -72,6 +81,25 @@ class AppState {
     this.folderPath = path;
     this.activeFile = null;
     this.dirty = false;
+    this.notice = '';
+  }
+
+  /**
+   * A pasta deixou de existir (ou de estar acessível): sair dela, tirá-la das
+   * recentes e voltar ao ecrã de boas-vindas com um aviso.
+   * @param {string} path
+   */
+  async forgetFolder(path) {
+    const name = path.split('/').filter(Boolean).pop() ?? path;
+    this.notice = `A pasta "${name}" já não existe ou foi movida.`;
+    if (this.folderPath === path) {
+      this.folderPath = null;
+      this.activeFile = null;
+      this.dirty = false;
+    }
+    const store = await getStore();
+    if ((await store.get(KEY_FOLDER)) === path) await store.delete(KEY_FOLDER);
+    await this.removeRecent(path);
   }
 
   /** @param {string} path */

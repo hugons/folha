@@ -4,6 +4,7 @@
   import { pickFolder } from '$lib/utils/files.js';
   import { invoke } from '@tauri-apps/api/core';
   import { tick } from 'svelte';
+  import { toast } from '$lib/stores/toast.svelte.js';
   import { Folder, FolderPlus, Check, ChevronDown } from 'lucide-svelte';
 
   let open = $state(false);
@@ -109,6 +110,7 @@
       await fileList.refresh(path);
     } catch (err) {
       console.error('Falha a abrir pasta recente:', err);
+      toast.error(`A pasta "${folderName(path)}" já não está disponível. Saiu das recentes.`);
       await appState.removeRecent(path);
     }
   }

@@ -9,6 +9,8 @@
   import { appState } from '$lib/stores/appState.svelte.js';
   import { createUntitledNote, renameFile } from '$lib/utils/files.js';
   import { flushDoc, cancelDoc } from '$lib/utils/openDocs.js';
+  import { toast } from '$lib/stores/toast.svelte.js';
+  import { errorText } from '$lib/utils/errors.js';
 
   /** @type {string | null} */
   let renamingPath = $state(null);
@@ -61,6 +63,7 @@
       if (viaKeyboard) await focusRow(newPath);
     } catch (err) {
       console.error('Falha ao renomear:', err);
+      toast.error(`Não foi possível renomear: ${errorText(err)}`);
       await fileList.refresh(appState.folderPath);
       if (viaKeyboard) await focusRow(file.path);
     }
@@ -101,6 +104,7 @@
       if (neighbour) await focusRow(neighbour.path);
     } catch (err) {
       console.error('Falha ao apagar:', err);
+      toast.error(`Não foi possível apagar: ${errorText(err)}`);
     }
   }
 </script>

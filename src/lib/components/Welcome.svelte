@@ -1,5 +1,6 @@
 <script>
   import { pickFolder } from '$lib/utils/files.js';
+  import { appState } from '$lib/stores/appState.svelte.js';
 
   let { onOpen } = $props();
 
@@ -13,6 +14,9 @@
   <div class="icon">🍃</div>
   <h1>Folha</h1>
   <p>Abre uma pasta para começar</p>
+  {#if appState.notice}
+    <p class="notice" role="status">{appState.notice}</p>
+  {/if}
   <button onclick={handleClick}>Abrir Pasta...</button>
 </div>
 
@@ -44,6 +48,15 @@
     margin: 0 0 16px;
     color: var(--text-secondary);
     font-size: 14px;
+  }
+
+  .notice {
+    margin-top: -8px;
+    padding: 8px 14px;
+    border-radius: var(--radius-md);
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    font-size: 13px;
   }
 
   button {

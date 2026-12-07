@@ -13,6 +13,8 @@
   import { mergePreservingOriginal } from '$lib/utils/merge.js';
   import { mtimeOf, askConflict, saveConflictCopy } from '$lib/utils/conflict.js';
   import { registerDoc } from '$lib/utils/openDocs.js';
+  import { toast } from '$lib/stores/toast.svelte.js';
+  import { errorText } from '$lib/utils/errors.js';
   import { appState } from '$lib/stores/appState.svelte.js';
   import {
     extractFrontmatter,
@@ -174,6 +176,7 @@
       if (loadedPath === path && !saveDebounced.pending()) appState.dirty = false;
     } catch (err) {
       console.error('Falha ao gravar:', err);
+      toast.error(`Não foi possível gravar: ${errorText(err)}`);
     } finally {
       writing = false;
     }
@@ -207,6 +210,7 @@
       appState.dirty = false;
     } catch (err) {
       console.error('Falha ao ler ficheiro:', err);
+      toast.error(`Não foi possível abrir o ficheiro: ${errorText(err)}`);
     } finally {
       if (seq === loadSeq) isLoading = false;
     }

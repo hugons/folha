@@ -116,7 +116,99 @@ export function replaceAllInEditor(editor, query, replacement) {
   return ranges.length;
 }
 
-// ─── Window-based (Tiptap + iframe HTML editor) ──────────────────────
+/**
+ * Ocorrências de `query` (sem distinguir maiúsculas) no documento do Tiptap,
+ * por bloco de texto. Nós inline que não são texto (wikilinks, tags...)
+ * contam como um separador, por isso um match nunca os atravessa.
+ * @param {import('@tiptap/pm/model').Node} doc
+ * @param {string} query
+ * @returns {{ from: number, to: number }[]}
+ */
+export function findMatchesInDoc(doc, query) {
+  /** @type {{ from: number, to: number }[]} */
+  const matches = [];
+  const q = query.toLowerCase();
+  if (!q) return matches;
+  doc.descendants((block, blockPos) => {
+    if (!block.isTextblock) return true;
+    let text = '';
+    /** @type {number[]} posição no doc de cada carácter de `text` */
+    const positions = [];
+    block.forEach((child, offset) => {
+      const start = blockPos + 1 + offset;
+      if (child.isText && child.text) {
+        for (let i = 0; i < child.text.length; i++) positions.push(start + i);
+        text += child.text;
+      } else {
+        positions.push(-1);
+        text += '\uFFFC';
+      }
+    });
+    const lower = text.toLowerCase();
+    let i = lower.indexOf(q);
+    while (i !== -1) {
+      const from = positions[i];
+      const last = positions[i + q.length - 1];
+      if (from >= 0 && last >= 0) matches.push({ from, to: last + 1 });
+      i = lower.indexOf(q, i + 1);
+    }
+    return false;
+  });
+  return matches;
+}
+
+/**
+ * Seleciona a ocorrência seguinte/anterior a partir da seleção atual,
+ * dando a volta ao documento. Só procura no editor (não na sidebar).
+ * @param {import('@tiptap/core').Editor | null | undefined} editor
+ * @param {string} query
+ * @param {'forward' | 'backward'} direction
+ * @returns {{ index: number, total: number } | null}
+ */
+export function findInEditor(editor, query, direction = 'forward') {
+  if (!editor || !query) return null;
+  const matches = findMatchesInDoc(editor.state.doc, query);
+  if (matches.length === 0) return null;
+  const { from, to } = editor.state.selection;
+  let index;
+  if (direction === 'forward') {
+    index = matches.findIndex((m) => m.from >= to && !(m.from === from && m.to === to));
+    if (index === -1) index = 0;
+  } else {
+    index = -1;
+    for (let k = matches.length - 1; k >= 0; k--) {
+      if (matches[k].to <= from && !(matches[k].from === from && matches[k].to === to)) {
+        index = k;
+        break;
+      }
+    }
+    if (index === -1) index = matches.length - 1;
+  }
+  const m = matches[index];
+  editor.chain().setTextSelection(m).scrollIntoView().run();
+  return { index, total: matches.length };
+}
+
+/**
+ * Substitui a seleção do editor se corresponder à pesquisa.
+ * @param {import('@tiptap/core').Editor | null | undefined} editor
+ * @param {string} query
+ * @param {string} replacement
+ * @returns {boolean}
+ */
+export function replaceInEditor(editor, query, replacement) {
+  if (!editor || !query) return false;
+  const { from, to } = editor.state.selection;
+  const selected = editor.state.doc.textBetween(from, to);
+  if (selected.toLowerCase() !== query.toLowerCase()) return false;
+  const tr = editor.state.tr;
+  if (replacement) tr.insertText(replacement, from, to);
+  else tr.delete(from, to);
+  editor.view.dispatch(tr);
+  return true;
+}
+
+// ─── Window-based (iframe HTML editor) ───────────────────────────────
 
 /**
  * Usa `window.find()` (suportado em WebKit, deprecated mas funcional em macOS).
