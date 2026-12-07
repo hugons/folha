@@ -23,6 +23,13 @@
         "trafficLightPosition": {
           "x": 20,
           "y": 28
+        },
+        "transparent": true,
+        "windowEffects": {
+          "effects": [
+            "underWindowBackground"
+          ],
+          "state": "followsWindowActiveState"
         }
       }
     ],
@@ -47,7 +54,8 @@
         "enable": true,
         "scope": []
       }
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

@@ -26,6 +26,18 @@
     --shadow-sidebar: inset 0 0 0 1px #e9ebed,
       0 2px 4px 1px rgba(29, 38, 39, 0.08);
     --shadow-floating: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.06);
+    /* "Mesa": fundo translúcido da janela (o blur vem da vibrancy nativa). */
+    /* "Luz de fim de tarde": o verde-amarelado da Folha entra pelo canto
+       como luz e dissolve-se, sem pintar a mesa toda (por cima do vidro
+       nativo, uma tinta uniforme ficava cor de caqui). */
+    --bg-desk:
+      radial-gradient(120% 70% at 0% 0%, rgba(226, 222, 120, 0.55) 0%, rgba(226, 222, 120, 0) 60%),
+      radial-gradient(90% 60% at 10% 100%, rgba(150, 185, 110, 0.35) 0%, rgba(150, 185, 110, 0) 60%),
+      rgba(250, 250, 245, 0.28);
+    --bg-desk-hover: rgba(255, 255, 255, 0.3);
+    --bg-selected: rgba(255, 255, 255, 0.8);
+    --shadow-selected: 0 1px 3px rgba(60, 60, 0, 0.12);
+    --shadow-sheet: 0 0 0 0.5px rgba(60, 60, 0, 0.12), 0 8px 24px rgba(60, 60, 0, 0.12);
   }
 }
 
@@ -45,6 +57,14 @@
     --shadow-sidebar: inset 0 0 0 1px rgba(255, 255, 255, 0.08),
       0 2px 8px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow-floating: 0 6px 20px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+    --bg-desk:
+      radial-gradient(120% 70% at 0% 0%, rgba(170, 165, 70, 0.28) 0%, rgba(170, 165, 70, 0) 60%),
+      radial-gradient(90% 60% at 10% 100%, rgba(90, 125, 60, 0.22) 0%, rgba(90, 125, 60, 0) 60%),
+      rgba(28, 28, 26, 0.35);
+    --bg-desk-hover: rgba(255, 255, 255, 0.06);
+    --bg-selected: rgba(255, 255, 255, 0.12);
+    --shadow-selected: none;
+    --shadow-sheet: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 2px 12px rgba(0, 0, 0, 0.4);
   }
 }
 
@@ -53,9 +73,64 @@ body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background: var(--bg-editor);
+  /* Transparente: a janela tem vibrancy nativa (tauri.conf.json → windowEffects)
+     e a "mesa" é pintada por cima com --bg-desk. */
+  background: transparent;
   color: var(--text-primary);
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* ─── Ícones animados (estilo animate-ui, só CSS) ─────────────────────
+   Disparam no hover do botão que contém o ícone. Selecionam pelo nome
+   do ícone Lucide (classe lucide-<nome>), por isso servem em qualquer
+   componente sem marcação extra. */
+.lucide * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:hover > .lucide-search { animation: ic-wiggle 0.5s ease; }
+  button:hover > [class*='lucide-panel-left'] > :nth-child(2) { animation: ic-slide 0.45s ease; }
+  button:hover > .lucide-ellipsis > * { animation: ic-hop 0.5s ease; }
+  button:hover > .lucide-ellipsis > :nth-child(2) { animation-delay: 0.07s; }
+  button:hover > .lucide-ellipsis > :nth-child(3) { animation-delay: 0.14s; }
+  button:hover > .lucide-bold,
+  button:hover > [class*='lucide-heading'],
+  button:hover > .lucide-quote,
+  button:hover > .lucide-table { animation: ic-pop 0.35s ease; }
+  button:hover > .lucide-italic { animation: ic-lean 0.4s ease; }
+  button:hover > .lucide-strikethrough > :first-child { stroke-dasharray: 30; animation: ic-draw 0.45s ease; }
+  button:hover > .lucide-code > :first-child,
+  button:hover > .lucide-braces > :last-child { animation: ic-push-r 0.4s ease; }
+  button:hover > .lucide-code > :last-child,
+  button:hover > .lucide-braces > :first-child { animation: ic-push-l 0.4s ease; }
+  button:hover > [class*='lucide-list'] > * { animation: ic-row 0.45s ease; }
+  button:hover > [class*='lucide-list'] > :nth-child(2) { animation-delay: 0.05s; }
+  button:hover > [class*='lucide-list'] > :nth-child(3) { animation-delay: 0.1s; }
+  button:hover > [class*='lucide-list'] > :nth-child(4) { animation-delay: 0.15s; }
+  button:hover > [class*='lucide-list'] > :nth-child(5) { animation-delay: 0.2s; }
+  button:hover > .lucide-minus { animation: ic-stretch 0.4s ease; }
+  button:hover > .lucide-link { animation: ic-tilt 0.5s ease; }
+  button:hover > .lucide-image > :nth-child(2) { animation: ic-sun 0.5s ease; }
+  button:hover > .lucide-file-code { animation: ic-wiggle 0.5s ease; }
+  button:hover > .lucide-plus { animation: ic-spin 0.45s ease; }
+  button:hover > .lucide-arrow-left { animation: ic-push-l 0.4s ease; }
+  button:hover > .lucide-chevron-down { animation: ic-drop 0.4s ease; }
+  .save-state.just-saved .lucide-check > * { stroke-dasharray: 24; animation: ic-draw 0.5s ease; }
+}
+@keyframes ic-wiggle { 30% { transform: rotate(-14deg) scale(1.08); } 60% { transform: rotate(10deg); } }
+@keyframes ic-slide { 50% { transform: translateX(-2.5px); } }
+@keyframes ic-hop { 40% { transform: translateY(-2.5px); } }
+@keyframes ic-pop { 50% { transform: scale(1.18); } }
+@keyframes ic-lean { 50% { transform: skewX(-12deg); } }
+@keyframes ic-draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+@keyframes ic-push-r { 50% { transform: translateX(2px); } }
+@keyframes ic-push-l { 50% { transform: translateX(-2px); } }
+@keyframes ic-row { 40% { transform: translateX(2px); } }
+@keyframes ic-stretch { 50% { transform: scaleX(1.35); } }
+@keyframes ic-tilt { 40% { transform: rotate(-20deg); } }
+@keyframes ic-sun { 50% { transform: translateY(-2px) scale(1.15); } }
+@keyframes ic-spin { to { transform: rotate(90deg); } }
+@keyframes ic-drop { 50% { transform: translateY(2px); } }

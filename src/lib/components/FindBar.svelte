@@ -160,18 +160,23 @@
 {/if}
 
 <style>
+  /* Barra fixa por baixo da barra de topo da folha: empurra o documento
+     para baixo em vez de o tapar. */
   .find-bar {
-    position: fixed;
-    top: 52px;
-    right: 22px;
-    min-width: 320px;
-    background: var(--bg-dropdown);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 8px;
-    box-shadow: var(--shadow-floating);
-    z-index: 200;
+    flex-shrink: 0;
+    padding: 6px 12px 8px;
+    border-bottom: 1px solid var(--border-color);
     font-family: var(--font-ui);
+  }
+  .find-bar .row {
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .find-bar .msg {
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .row {

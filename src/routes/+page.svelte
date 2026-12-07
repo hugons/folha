@@ -5,13 +5,13 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { watch } from '@tauri-apps/plugin-fs';
-  import { PanelLeftClose, PanelLeftOpen, ArrowLeft } from 'lucide-svelte';
   import Welcome from '$lib/components/Welcome.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
   import Editor from '$lib/components/Editor.svelte';
   import HtmlEditor from '$lib/components/HtmlEditor.svelte';
   import Toolbar from '$lib/components/Toolbar.svelte';
   import FindBar from '$lib/components/FindBar.svelte';
+  import TopBar from '$lib/components/TopBar.svelte';
   import {
     appState,
     ZOOM_MIN,
@@ -166,6 +166,15 @@
       if (unwatch) unwatch();
     };
   });
+
+  /** @param {string | null | undefined} p */
+  function baseName(p) {
+    return p ? (p.split('/').filter(Boolean).pop() ?? p) : null;
+  }
+
+  function openFind() {
+    if (appState.activeFile || appState.externalFile) findOpen = true;
+  }
 
   /** @param {string} path */
   async function handleFolderOpen(path) {
@@ -335,83 +344,80 @@
 
 <Toast />
 
-<FindBar
-  open={findOpen}
-  replaceVisible={findReplaceVisible}
-  message={findMessage}
-  onClose={() => {
-    findOpen = false;
-    findMessage = '';
-  }}
-  onToggleReplace={() => (findReplaceVisible = !findReplaceVisible)}
-  onFindNext={(q) => doFind(q, 'forward')}
-  onFindPrev={(q) => doFind(q, 'backward')}
-  onReplace={doReplace}
-  onReplaceAll={doReplaceAll}
-/>
+{#snippet findBar()}
+  <FindBar
+    open={findOpen}
+    replaceVisible={findReplaceVisible}
+    message={findMessage}
+    onClose={() => {
+      findOpen = false;
+      findMessage = '';
+    }}
+    onToggleReplace={() => (findReplaceVisible = !findReplaceVisible)}
+    onFindNext={(q) => doFind(q, 'forward')}
+    onFindPrev={(q) => doFind(q, 'backward')}
+    onReplace={doReplace}
+    onReplaceAll={doReplaceAll}
+  />
+{/snippet}
 
 {#if appState.externalFile}
-  <section class="content standalone">
-    {#if isHtmlFile(appState.externalFile)}
-      <button
-        type="button"
-        class="external-back"
-        onclick={handleBackFromExternal}
-        title="Voltar"
-        aria-label="Voltar"
-      >
-        <ArrowLeft size={14} />
-        <span>Voltar</span>
-      </button>
-      <HtmlEditor filePath={appState.externalFile} />
-    {:else}
-      <main class="editor-area">
-        <div class="editor-scroll">
-          <Editor
-            filePath={appState.externalFile}
-            rawMode={appState.rawMode}
-            onEditorReady={(e) => (editor = e)}
-          />
-        </div>
-        <Toolbar
-          {editor}
-          onBack={handleBackFromExternal}
-          rawMode={appState.rawMode}
-          onToggleRaw={() => (appState.rawMode = !appState.rawMode)}
-        />
-      </main>
-    {/if}
-  </section>
+  <div class="desk standalone">
+    <section class="sheet">
+      <TopBar
+        fileName={baseName(appState.externalFile)}
+        dirty={appState.dirty}
+        onBack={handleBackFromExternal}
+        onFind={openFind}
+        rawMode={appState.rawMode}
+        onToggleRaw={isHtmlFile(appState.externalFile)
+          ? undefined
+          : () => (appState.rawMode = !appState.rawMode)}
+        onDragStart={handleDragStart}
+        onToggleMaximize={handleToggleMaximize}
+      />
+      {@render findBar()}
+      {#if isHtmlFile(appState.externalFile)}
+        <div class="html-area"><HtmlEditor filePath={appState.externalFile} /></div>
+      {:else}
+        <main class="editor-area">
+          <div class="editor-scroll">
+            <Editor
+              filePath={appState.externalFile}
+              rawMode={appState.rawMode}
+              onEditorReady={(e) => (editor = e)}
+            />
+          </div>
+          <Toolbar {editor} rawMode={appState.rawMode} />
+        </main>
+      {/if}
+    </section>
+  </div>
 {:else if !appState.folderPath}
   <Welcome onOpen={handleFolderOpen} />
 {:else}
-  <button
-    type="button"
-    class="floating-toggle"
-    class:aligned-right={!appState.sidebarCollapsed}
-    title={appState.sidebarCollapsed
-      ? 'Mostrar sidebar (⌘\\)'
-      : 'Esconder sidebar (⌘\\)'}
-    onclick={() => appState.toggleSidebar()}
-    aria-label={appState.sidebarCollapsed ? 'Mostrar sidebar' : 'Esconder sidebar'}
-    aria-keyshortcuts="Meta+\"
-    aria-expanded={!appState.sidebarCollapsed}
-  >
-    {#if appState.sidebarCollapsed}
-      <PanelLeftOpen strokeWidth={1.6} />
-    {:else}
-      <PanelLeftClose strokeWidth={1.6} />
-    {/if}
-  </button>
-  <div class="layout" class:collapsed={appState.sidebarCollapsed}>
-    {#if !appState.sidebarCollapsed}
-      <div class="sidebar-wrap">
-        <Sidebar />
-      </div>
-    {/if}
-    <section class="content">
+  <div class="desk" class:collapsed={appState.sidebarCollapsed}>
+    <div class="sidebar-wrap" inert={appState.sidebarCollapsed}>
+      <Sidebar />
+    </div>
+    <section class="sheet">
+      <TopBar
+        fileName={baseName(appState.activeFile)}
+        folderName={baseName(appState.folderPath)}
+        dirty={appState.dirty}
+        sidebarCollapsed={appState.sidebarCollapsed}
+        onToggleSidebar={() => appState.toggleSidebar()}
+        onFind={appState.activeFile ? openFind : undefined}
+        rawMode={appState.rawMode}
+        onToggleRaw={appState.activeFile && !isHtmlFile(appState.activeFile)
+          ? () => (appState.rawMode = !appState.rawMode)
+          : undefined}
+        onDragStart={handleDragStart}
+        onToggleMaximize={handleToggleMaximize}
+      />
+      {@render findBar()}
       {#if appState.activeFile && isHtmlFile(appState.activeFile)}
-        <HtmlEditor filePath={appState.activeFile} />
+        <div class="html-area"><HtmlEditor filePath={appState.activeFile} /></div>
       {:else}
         <main class="editor-area">
           <div class="editor-scroll">
@@ -426,11 +432,7 @@
             {/if}
           </div>
           {#if appState.activeFile}
-            <Toolbar
-              {editor}
-              rawMode={appState.rawMode}
-              onToggleRaw={() => (appState.rawMode = !appState.rawMode)}
-            />
+            <Toolbar {editor} rawMode={appState.rawMode} />
           {/if}
         </main>
       {/if}
@@ -439,46 +441,74 @@
 {/if}
 
 <style>
-  .layout {
-    display: grid;
-    grid-template-columns: calc(var(--sidebar-width) + 8px) 1fr;
+  /* A "mesa": toda a janela, translúcida (vibrancy nativa por baixo).
+     A sidebar vive aqui; a folha (documento) flutua por cima. */
+  .desk {
+    position: relative;
+    display: flex;
     height: 100vh;
-  }
-  .layout.collapsed {
-    grid-template-columns: 1fr;
+    /* Grão muito leve por cima da luz (camada de fundo, e não um ::after,
+       para não criar camadas que tapem a barra de topo). */
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.06'/%3E%3C/svg%3E"),
+      var(--bg-desk);
+    overflow: hidden;
   }
 
   .sidebar-wrap {
-    padding: 8px 0 8px 8px;
+    flex-shrink: 0;
+    width: var(--sidebar-width);
+    height: 100vh;
     box-sizing: border-box;
-    height: 100vh;
+    transition: margin-left 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.25s ease;
+  }
+  .desk.collapsed .sidebar-wrap {
+    margin-left: calc(-1 * var(--sidebar-width));
+    opacity: 0;
   }
 
-  .content {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    overflow: hidden;
-    background: var(--bg-editor);
-  }
-
-  .editor-area {
+  .sheet {
     position: relative;
     flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    margin: 8px 8px 8px 0;
+    background: var(--bg-editor);
+    border-radius: 10px;
+    box-shadow: var(--shadow-sheet);
+    overflow: hidden;
+    transition: margin 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  .desk.collapsed .sheet,
+  .desk.standalone .sheet {
+    margin-left: 8px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sidebar-wrap,
+    .sheet {
+      transition: none;
+    }
+  }
+
+  .editor-area,
+  .html-area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
   }
 
-  /* Scroll container separado da toolbar — a pill não "scrolla" com o texto */
   .editor-scroll {
     position: absolute;
     inset: 0;
     overflow-y: auto;
-    /* Espaço em baixo para o último texto não ficar tapado pela pill flutuante */
-    padding-bottom: 80px;
+    padding-bottom: 48px;
   }
 
-  /* Zona única de drag — 40px no topo, toda a largura da janela.
+  /* Zona de drag no topo da janela (por cima da mesa/sidebar). A barra de
+     topo da folha fica acima desta zona e trata do seu próprio drag.
      Usa mousedown handler para chamar window.startDragging() directamente
      (mais fiável que data-tauri-drag-region em Tauri 2 no macOS). */
   .top-drag {
@@ -491,72 +521,10 @@
     cursor: default;
   }
 
-  /* Toggle fixo centrado verticalmente com os semáforos */
-  .floating-toggle {
-    position: fixed;
-    top: 15px;
-    left: 84px; /* quando sidebar está colapsada → perto dos semáforos */
-    width: 24px;
-    height: 24px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: 0;
-    border-radius: 5px;
-    color: var(--text-secondary);
-    cursor: default;
-    z-index: 50;
-    transition: background 0.12s ease, color 0.12s ease, left 0.12s ease;
-  }
-  /* quando a sidebar está aberta → alinhado com o fim direito do dropdown
-     (sidebar_start=8 + sidebar-width − picker-padding=10 − icon-width=24 = 214) */
-  .floating-toggle.aligned-right {
-    left: calc(var(--sidebar-width) - 26px);
-  }
-  .floating-toggle:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  }
-  /* Força 14×14 no SVG (o lucide-svelte 1.0.1 é Svelte 4, a prop `size`
-     não é aplicada correctamente em Svelte 5 — forçamos via CSS) */
-  .floating-toggle :global(svg) {
-    width: 14px !important;
-    height: 14px !important;
-  }
-
   .placeholder {
     padding: 48px 32px;
     color: var(--text-secondary);
     font-size: 14px;
     font-family: var(--font-ui);
-  }
-
-  /* Botão "Voltar" para ficheiros HTML externos (modo standalone).
-     Posicionado a seguir aos semáforos, ao mesmo nível que o
-     floating-toggle teria se houvesse sidebar. */
-  .external-back {
-    position: fixed;
-    top: 15px;
-    left: 84px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 10px;
-    background: var(--bg-toolbar);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    color: var(--text-primary);
-    font-family: var(--font-ui);
-    font-size: 12px;
-    cursor: default;
-    z-index: 50;
-    backdrop-filter: saturate(180%) blur(14px);
-    -webkit-backdrop-filter: saturate(180%) blur(14px);
-    transition: background 0.12s ease;
-  }
-  .external-back:hover {
-    background: var(--bg-hover);
   }
 </style>

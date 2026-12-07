@@ -358,7 +358,7 @@
   .raw-editor {
     max-width: var(--content-max-width, 680px);
     margin: 0 auto;
-    padding: 72px 32px 48px;
+    padding: 20px 32px 48px;
   }
 
   .editor-host {

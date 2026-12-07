@@ -143,11 +143,8 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: var(--bg-sidebar);
-    border-radius: 12px;
-    /* Contorno via box-shadow inset → os 4 lados ficam garantidos sem consumir
-       espaço interno; o outer shadow fica por cima. */
-    box-shadow: var(--shadow-sidebar);
+    /* Sem cartão: a sidebar vive diretamente na "mesa" translúcida. */
+    background: transparent;
     font-family: var(--font-ui);
     color: var(--text-primary);
   }
@@ -183,18 +180,22 @@
     align-items: center;
     gap: 8px;
     padding: 7px 10px;
-    background: #ebeeeb;
+    background: transparent;
     border: 0;
     border-radius: 6px;
     font-family: inherit;
     font-size: 13px;
     text-align: left;
-    color: #616b6d;
+    color: var(--text-secondary);
     cursor: default;
     transition: background 0.12s ease, color 0.12s ease;
   }
   .new-btn:hover {
-    background: #e0e3e0;
-    color: #616b6d;
+    background: var(--bg-desk-hover);
+    color: var(--text-primary);
+  }
+  .new-btn :global(svg) {
+    width: 14px;
+    height: 14px;
   }
 </style>
