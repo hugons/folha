@@ -1,9 +1,28 @@
-import { readDir, stat, exists } from '@tauri-apps/plugin-fs';
+import { readDir, stat, exists, readTextFile } from '@tauri-apps/plugin-fs';
 import { appState } from './appState.svelte.js';
+import { extractTitle } from '$lib/utils/titles.js';
 
 /**
- * @typedef {{ name: string, path: string, mtime: Date | null }} FileEntry
+ * @typedef {{ name: string, path: string, mtime: Date | null, title?: string }} FileEntry
  */
+
+/** Cache de títulos por path, invalidada pelo mtime (o watcher dispara a cada gravação). */
+/** @type {Map<string, { mtime: number, title: string }>} */
+const titleCache = new Map();
+
+/**
+ * @param {string} path
+ * @param {Date | null} mtime
+ */
+async function titleOf(path, mtime) {
+  const key = mtime ? new Date(mtime).getTime() : 0;
+  const hit = titleCache.get(path);
+  if (hit && hit.mtime === key) return hit.title;
+  const content = await readTextFile(path).catch(() => '');
+  const title = extractTitle(content, /\.html?$/i.test(path));
+  titleCache.set(path, { mtime: key, title });
+  return title;
+}
 
 class FileList {
   /** @type {FileEntry[]} */
@@ -42,7 +61,8 @@ class FileList {
           const path = `${folderPath}/${e.name}`;
           // Um ficheiro pode desaparecer entre o readDir e o stat.
           const info = await stat(path).catch(() => null);
-          return { name: e.name, path, mtime: info?.mtime ?? null };
+          const mtime = info?.mtime ?? null;
+          return { name: e.name, path, mtime, title: await titleOf(path, mtime) };
         })
       );
 

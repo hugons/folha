@@ -1,9 +1,10 @@
 <script>
   import { relativeDate } from '$lib/utils/dates.js';
+  import { middleTruncate } from '$lib/utils/titles.js';
   import { Menu, MenuItem } from '@tauri-apps/api/menu';
 
   /**
-   * @typedef {{ name: string, path: string, mtime: Date | null }} FileEntry
+   * @typedef {{ name: string, path: string, mtime: Date | null, title?: string }} FileEntry
    * @typedef {{
    *   file: FileEntry,
    *   active: boolean,
@@ -33,6 +34,9 @@
   let inputEl = $state();
 
   const displayName = $derived(file.name.replace(/\.(md|html?)$/i, ''));
+  // Mostrar o H1 (distingue ficheiros com nomes parecidos); o nome do ficheiro
+  // fica na linha de baixo, truncado ao meio, e completo no tooltip.
+  const heading = $derived(file.title || displayName);
 
   $effect(() => {
     if (editing) {
@@ -113,9 +117,12 @@
       onclick={() => onSelect(file)}
       ondblclick={() => onStartRename(file)}
       onkeydown={handleRowKeydown}
+      title={file.name}
     >
-      <span class="name">{displayName}</span>
-      <span class="date">{relativeDate(file.mtime)}</span>
+      <span class="name">{heading}</span>
+      <span class="date">
+        {relativeDate(file.mtime)}{#if file.title}<span class="sep">·</span><span class="fname">{middleTruncate(file.name, 26)}</span>{/if}
+      </span>
     </button>
   {/if}
 </li>
@@ -128,12 +135,8 @@
     border-radius: 6px;
   }
   .file-item.is-active {
-    background: #dad887;
-    color: #36656b;
-  }
-  .file-item.is-active .date {
-    color: #36656b;
-    opacity: 0.72;
+    background: var(--bg-selected);
+    box-shadow: var(--shadow-selected);
   }
   .row {
     width: 100%;
@@ -150,19 +153,35 @@
     cursor: default;
     transition: background 0.12s ease;
   }
-  .row:hover:not(.is-active *) {
-    background: #ebeeeb;
+  .file-item:not(.is-active) .row:hover {
+    background: var(--bg-hover);
   }
   .name {
     font-size: 13px;
     font-weight: 500;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .date {
+    display: flex;
+    min-width: 0;
     font-size: 11px;
     color: var(--text-secondary, #888);
+    white-space: nowrap;
+  }
+  .date .sep {
+    margin: 0 5px;
+  }
+  .fname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 10.5px;
   }
   input {
     width: calc(100% - 20px);

@@ -242,18 +242,19 @@
     align-items: center;
     gap: 8px;
     padding: 8px 10px;
-    background: #ebeeeb;
+    background: var(--bg-desk-hover);
     border: 0;
     border-radius: var(--radius-md);
     font-family: inherit;
     font-size: 13px;
-    color: #616b6d;
+    font-weight: 600;
+    color: var(--text-primary);
     cursor: default;
     transition: background 0.12s ease;
   }
   .trigger:hover,
   .trigger.open {
-    background: #e0e3e0;
+    background: var(--bg-selected);
   }
 
   .name {
@@ -353,7 +354,7 @@
 
   .check {
     flex-shrink: 0;
-    color: #36656b;
+    color: var(--text-primary);
   }
 
   .action .n {
