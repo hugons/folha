@@ -30,15 +30,19 @@ export function debounce(fn, delay) {
     lastArgs = null;
   };
 
+  /** Invoca já a chamada pendente e devolve o seu resultado (ex.: a Promise do save). */
   debounced.flush = () => {
     if (timer !== null && lastArgs !== null) {
       clearTimeout(timer);
       const a = lastArgs;
       timer = null;
       lastArgs = null;
-      fn(...a);
+      return fn(...a);
     }
+    return undefined;
   };
+
+  debounced.pending = () => timer !== null;
 
   return debounced;
 }

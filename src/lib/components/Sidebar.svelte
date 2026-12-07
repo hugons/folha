@@ -7,6 +7,7 @@
   import { fileList } from '$lib/stores/fileList.svelte.js';
   import { appState } from '$lib/stores/appState.svelte.js';
   import { createUntitledNote, renameFile } from '$lib/utils/files.js';
+  import { flushDoc, cancelDoc } from '$lib/utils/openDocs.js';
 
   /** @type {string | null} */
   let renamingPath = $state(null);
@@ -35,6 +36,9 @@
     renamingPath = null;
     if (!appState.folderPath) return;
     try {
+      // Gravar já o que estiver pendente; senão o autosave escrevia depois
+      // no path antigo e o ficheiro reaparecia ao lado do renomeado.
+      await flushDoc(file.path);
       const newPath = await renameFile(file.path, appState.folderPath, newName);
       if (appState.activeFile === file.path) appState.activeFile = newPath;
       await fileList.refresh(appState.folderPath);
@@ -53,7 +57,7 @@
 
   /** @param {{ name: string, path: string, mtime: Date | null }} file */
   async function handleRequestDelete(file) {
-    const displayName = file.name.replace(/\.md$/i, '');
+    const displayName = file.name.replace(/\.(md|html?)$/i, '');
     const ok = await confirm(
       `"${displayName}" vai ser movido para o Lixo. Esta ação pode ser desfeita no Finder.`,
       {
@@ -65,7 +69,11 @@
     );
     if (!ok) return;
     try {
+      // Gravar o pendente antes (o Lixo fica com a versão mais recente) e
+      // descartar o que vier depois, senão o autosave recriava o ficheiro.
+      await flushDoc(file.path);
       await invoke('trash_file', { path: file.path });
+      cancelDoc(file.path);
       if (appState.activeFile === file.path) appState.activeFile = null;
       if (renamingPath === file.path) renamingPath = null;
       if (appState.folderPath) await fileList.refresh(appState.folderPath);

@@ -2,6 +2,8 @@
   import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { debounce } from '$lib/utils/debounce.js';
+  import { mtimeOf, askConflict, saveConflictCopy } from '$lib/utils/conflict.js';
+  import { registerDoc } from '$lib/utils/openDocs.js';
   import { appState } from '$lib/stores/appState.svelte.js';
   import {
     Pencil,
@@ -55,14 +57,74 @@
     }, 1800);
   }
 
+  /** mtime (ms) do ficheiro na última leitura/gravação nossa. */
+  /** @type {number | null} */
+  let knownMtime = null;
+  let writing = false;
+  let conflictOpen = false;
+
+  /**
+   * Escreve o ficheiro, mas só se não tiver mudado no disco desde a última
+   * leitura/gravação. Se mudou, abre o diálogo de conflito.
+   * @param {string} path
+   * @param {string} content
+   * @param {boolean} [force]
+   * @returns {Promise<boolean>} true se gravou
+   */
+  async function writeGuarded(path, content, force = false) {
+    writing = true;
+    try {
+      if (!force && path === loadedPath) {
+        const current = await mtimeOf(path);
+        if (current !== null && knownMtime !== null && current !== knownMtime) {
+          writing = false;
+          await resolveConflict();
+          return false;
+        }
+      }
+      await writeTextFile(path, content);
+      if (path === loadedPath) knownMtime = await mtimeOf(path);
+      return true;
+    } finally {
+      writing = false;
+    }
+  }
+
+  async function resolveConflict() {
+    const path = loadedPath;
+    if (conflictOpen || !path) return;
+    conflictOpen = true;
+    try {
+      const choice = await askConflict(path);
+      if (path !== loadedPath) return;
+      const mine = serializeHtml();
+      if (choice === 'disk') {
+        if (mine != null && !(await saveConflictCopy(path, mine))) return;
+        saveDebounced.cancel();
+        if (iframeEl) await loadFile(path, iframeEl);
+      } else {
+        const disk = await readTextFile(path).catch(() => null);
+        if (disk !== null && !(await saveConflictCopy(path, disk))) return;
+        saveDebounced.cancel();
+        if (mine != null && (await writeGuarded(path, mine, true))) {
+          appState.dirty = false;
+        }
+      }
+    } finally {
+      conflictOpen = false;
+    }
+  }
+
   /**
    * @param {string} path
    * @param {string} content
    */
   async function save(path, content) {
     try {
-      await writeTextFile(path, content);
-      if (loadedPath === path) appState.dirty = false;
+      const ok = await writeGuarded(path, content);
+      if (ok && loadedPath === path && !saveDebounced.pending()) {
+        appState.dirty = false;
+      }
     } catch (err) {
       console.error('Falha ao gravar:', err);
       showToast('Falha a gravar');
@@ -96,7 +158,7 @@
       return false;
     }
     try {
-      await writeTextFile(loadedPath, html);
+      if (!(await writeGuarded(loadedPath, html))) return false;
       appState.dirty = false;
       return true;
     } catch (err) {
@@ -281,6 +343,65 @@
     setEditMode(!editMode);
   }
 
+  /**
+   * @param {string} path
+   * @param {HTMLIFrameElement} iframe
+   */
+  async function loadFile(path, iframe) {
+    isLoading = true;
+    editMode = false;
+    detachObserver();
+    try {
+      const content = await readTextFile(path);
+      const mtime = await mtimeOf(path);
+      // Limpar atributos de edit mode que possam ter ficado em saves anteriores
+      // (antes de termos corrigido o serializeHtml).
+      const cleaned = content
+        .replace(/\s+contenteditable="(?:true|false)"/gi, '')
+        .replace(/\s+spellcheck="(?:true|false)"/gi, '');
+      const withCsp = injectCsp(cleaned);
+
+      await new Promise((resolve) => {
+        iframe.addEventListener('load', resolve, { once: true });
+        iframe.srcdoc = withCsp;
+      });
+
+      attachListeners();
+      loadedPath = path;
+      knownMtime = mtime;
+      appState.dirty = false;
+    } catch (err) {
+      console.error('Falha ao ler ficheiro:', err);
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  /** Chamado pelo watcher da pasta e quando a janela ganha foco. */
+  async function checkExternal() {
+    const path = loadedPath;
+    if (!path || !iframeEl || writing || conflictOpen || isLoading) return;
+    const current = await mtimeOf(path);
+    if (current === null || knownMtime === null || current === knownMtime) return;
+    if (path !== loadedPath || writing) return;
+    if (saveDebounced.pending() || appState.dirty) {
+      await resolveConflict();
+    } else {
+      await loadFile(path, iframeEl);
+    }
+  }
+
+  $effect(() =>
+    registerDoc({
+      getPath: () => loadedPath,
+      flush: async () => {
+        await saveDebounced.flush();
+      },
+      cancel: () => saveDebounced.cancel(),
+      checkExternal,
+    })
+  );
+
   // Carregar ficheiro quando filePath muda
   $effect(() => {
     const path = filePath;
@@ -288,32 +409,8 @@
     if (!iframe || !path) return;
 
     (async () => {
-      saveDebounced.flush();
-      isLoading = true;
-      editMode = false;
-      detachObserver();
-      try {
-        const content = await readTextFile(path);
-        // Limpar atributos de edit mode que possam ter ficado em saves anteriores
-        // (antes de termos corrigido o serializeHtml).
-        const cleaned = content
-          .replace(/\s+contenteditable="(?:true|false)"/gi, '')
-          .replace(/\s+spellcheck="(?:true|false)"/gi, '');
-        const withCsp = injectCsp(cleaned);
-
-        await new Promise((resolve) => {
-          iframe.addEventListener('load', resolve, { once: true });
-          iframe.srcdoc = withCsp;
-        });
-
-        attachListeners();
-        loadedPath = path;
-        appState.dirty = false;
-      } catch (err) {
-        console.error('Falha ao ler ficheiro:', err);
-      } finally {
-        isLoading = false;
-      }
+      await saveDebounced.flush();
+      await loadFile(path, iframe);
     })();
 
     return () => {

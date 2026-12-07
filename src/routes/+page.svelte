@@ -20,6 +20,7 @@
   } from '$lib/stores/appState.svelte.js';
   import { fileList } from '$lib/stores/fileList.svelte.js';
   import { pickFolder } from '$lib/utils/files.js';
+  import { flushAll, checkExternalAll } from '$lib/utils/openDocs.js';
   import {
     findInTextarea,
     replaceInTextarea,
@@ -27,7 +28,7 @@
     findInWindow,
     replaceSelection,
     replaceAllInElement,
-    escapeRegex,
+    replaceAllInEditor,
   } from '$lib/utils/find.js';
 
   /** @type {import('@tiptap/core').Editor | null} */
@@ -63,9 +64,30 @@
   onMount(() => {
     /** @type {(() => void) | null} */
     let unlistenOpen = null;
+    /** @type {(() => void)[]} */
+    const unlisteners = [];
     let cancelled = false;
 
     (async () => {
+      // Fechar a janela: gravar o que estiver pendente e sair (é uma app de
+      // janela única). O Tauri aguarda este handler antes de fechar.
+      const unClose = await getCurrentWindow().onCloseRequested(async () => {
+        await flushAll();
+        await invoke('exit_app');
+      });
+      // ⌘Q: o Rust adia a saída, pede-nos para gravar e depois sai.
+      const unExit = await listen('app-exit-requested', async () => {
+        await flushAll();
+        await invoke('exit_app');
+      });
+      // Ao voltar à janela, ver se o ficheiro aberto mudou fora do Folha.
+      const unFocus = await getCurrentWindow().onFocusChanged(({ payload }) => {
+        if (payload) checkExternalAll();
+      });
+      const extra = [unClose, unExit, unFocus];
+      if (cancelled) extra.forEach((u) => u());
+      else unlisteners.push(...extra);
+
       const saved = await appState.loadSavedFolder();
       if (saved) await fileList.refresh(saved);
 
@@ -85,6 +107,7 @@
     return () => {
       cancelled = true;
       if (unlistenOpen) unlistenOpen();
+      unlisteners.forEach((u) => u());
     };
   });
 
@@ -116,6 +139,7 @@
           async () => {
             if (appState.folderPath === path) {
               await fileList.refresh(path);
+              await checkExternalAll();
             }
           },
           { recursive: false, delayMs: 200 }
@@ -220,14 +244,7 @@
     } else if (appState.rawMode) {
       count = replaceAllInTextarea(getTextarea(), q, r);
     } else if (editor) {
-      const storage = /** @type {any} */ (editor.storage);
-      const md = /** @type {string} */ (storage.markdown.getMarkdown());
-      const re = new RegExp(escapeRegex(q), 'g');
-      const matches = md.match(re);
-      count = matches ? matches.length : 0;
-      if (count > 0) {
-        editor.commands.setContent(md.split(q).join(r));
-      }
+      count = replaceAllInEditor(editor, q, r);
     }
     findMessage = count > 0 ? `${count} substituições` : 'Sem substituições';
   }

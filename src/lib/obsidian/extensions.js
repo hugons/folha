@@ -312,6 +312,8 @@ export const ObsidianCallout = Node.create({
   addAttributes() {
     return {
       type: { default: 'info' },
+      /** Marcador de fold do Obsidian: '' | '-' | '+' */
+      fold: { default: '' },
       title: { default: '' },
     };
   },
@@ -322,6 +324,7 @@ export const ObsidianCallout = Node.create({
         tag: 'div[data-callout]',
         getAttrs: (el) => ({
           type: el.getAttribute('data-callout') || 'info',
+          fold: el.getAttribute('data-fold') || '',
           title: el.getAttribute('data-title') || '',
         }),
       },
@@ -333,6 +336,7 @@ export const ObsidianCallout = Node.create({
       'div',
       mergeAttributes(HTMLAttributes, {
         'data-callout': node.attrs.type,
+        'data-fold': node.attrs.fold,
         'data-title': node.attrs.title,
         class: `obsidian-callout obsidian-callout-${node.attrs.type}`,
       }),
@@ -349,7 +353,7 @@ export const ObsidianCallout = Node.create({
         ) {
           const type = node.attrs.type;
           const title = node.attrs.title;
-          state.write(`> [!${type}]`);
+          state.write(`> [!${type}]${node.attrs.fold || ''}`);
           if (title) state.write(` ${title}`);
           state.write('\n');
           // Cada linha do conteúdo prefixada com "> "

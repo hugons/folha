@@ -10,6 +10,9 @@
   import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { debounce } from '$lib/utils/debounce.js';
+  import { mergePreservingOriginal } from '$lib/utils/merge.js';
+  import { mtimeOf, askConflict, saveConflictCopy } from '$lib/utils/conflict.js';
+  import { registerDoc } from '$lib/utils/openDocs.js';
   import { appState } from '$lib/stores/appState.svelte.js';
   import {
     extractFrontmatter,
@@ -43,7 +46,7 @@
   let isLoading = false;
   /** @type {string | null} */
   let loadedPath = null;
-  /** Conteúdo em markdown partilhado entre Tiptap e textarea */
+  /** Conteúdo do textarea (raw mode): o ficheiro completo, com frontmatter */
   let rawContent = $state('');
   /** Frontmatter YAML preservado fora do Tiptap (re-injetado ao gravar) */
   /** @type {string | null} */
@@ -77,29 +80,167 @@
     },
   });
 
+  /** Último conteúdo que sabemos estar no disco (evita gravações inúteis). */
+  let diskContent = '';
+  /** mtime (ms) do ficheiro na última leitura/gravação nossa. */
+  /** @type {number | null} */
+  let knownMtime = null;
   /**
-   * @param {string} path
-   * @param {string} content
+   * Para gravar com diff mínimo: o body tal como está no disco e a
+   * serialização do Tiptap desse mesmo body (ver utils/merge.js).
    */
-  async function save(path, content) {
+  let originalBody = '';
+  let baselineBody = '';
+  let writing = false;
+  let conflictOpen = false;
+  let loadSeq = 0;
+
+  /** @param {Editor} ed */
+  function serializeBody(ed) {
+    const storage = /** @type {any} */ (ed.storage);
+    return /** @type {string} */ (storage.markdown.getMarkdown());
+  }
+
+  /** Conteúdo a gravar a partir do Tiptap, preservando o texto não tocado. */
+  function buildFromEditor() {
+    const ed = /** @type {Editor} */ (editor);
+    const body = serializeBody(ed);
+    const merged = mergePreservingOriginal(originalBody, baselineBody, body);
+    return { full: injectFrontmatter(merged, currentFrontmatter), merged, body };
+  }
+
+  function buildContent() {
+    if (rawMode) return { full: rawContent, merged: null, body: null };
+    return buildFromEditor();
+  }
+
+  /**
+   * O ficheiro mudou no disco e há alterações locais por gravar.
+   * O utilizador escolhe que versão fica; a outra vai para uma cópia.
+   */
+  async function resolveConflict() {
+    const path = loadedPath;
+    if (conflictOpen || !path) return;
+    conflictOpen = true;
     try {
-      await writeTextFile(path, content);
-      if (loadedPath === path) appState.dirty = false;
-    } catch (err) {
-      console.error('Falha ao gravar:', err);
+      const reload = (await askConflict(path)) === 'disk';
+      if (path !== loadedPath) return;
+      if (reload) {
+        if (!(await saveConflictCopy(path, buildContent().full))) return;
+        saveDebounced.cancel();
+        await loadFile(path);
+      } else {
+        const disk = await readTextFile(path).catch(() => null);
+        if (disk !== null && !(await saveConflictCopy(path, disk))) return;
+        saveDebounced.cancel();
+        conflictOpen = false;
+        await doSave(path, true);
+      }
+    } finally {
+      conflictOpen = false;
     }
   }
 
-  const saveDebounced = debounce(save, 800);
+  /**
+   * @param {string} path
+   * @param {boolean} [force] grava mesmo que o ficheiro tenha mudado no disco
+   */
+  async function doSave(path, force = false) {
+    if (path !== loadedPath || !editor) return;
+    // Calcular o conteúdo já (síncrono), antes de qualquer await: no unmount
+    // o editor é destruído logo a seguir.
+    const { full, merged, body } = buildContent();
+    if (full === diskContent) {
+      if (!saveDebounced.pending()) appState.dirty = false;
+      return;
+    }
+    writing = true;
+    try {
+      if (!force) {
+        const current = await mtimeOf(path);
+        if (current !== null && knownMtime !== null && current !== knownMtime) {
+          writing = false;
+          await resolveConflict();
+          return;
+        }
+      }
+      await writeTextFile(path, full);
+      diskContent = full;
+      knownMtime = await mtimeOf(path);
+      if (merged !== null && body !== null) {
+        originalBody = merged;
+        baselineBody = body;
+      }
+      if (loadedPath === path && !saveDebounced.pending()) appState.dirty = false;
+    } catch (err) {
+      console.error('Falha ao gravar:', err);
+    } finally {
+      writing = false;
+    }
+  }
+
+  const saveDebounced = debounce(doSave, 800);
+
+  /** @param {string} path */
+  async function loadFile(path) {
+    const ed = editor;
+    if (!ed) return;
+    const seq = ++loadSeq;
+    isLoading = true;
+    try {
+      const content = await readTextFile(path);
+      const mtime = await mtimeOf(path);
+      if (seq !== loadSeq) return; // entretanto pediu-se outro ficheiro
+      currentBaseDir = dirname(path);
+      // 1) Extrair frontmatter (preservado fora do Tiptap)
+      const { frontmatter, body } = extractFrontmatter(content);
+      currentFrontmatter = frontmatter;
+      // 2) Converter sintaxe Obsidian (wikilinks, embeds, etc) para HTML
+      //    que as extensions reconhecem.
+      ed.commands.setContent(preprocessObsidianMarkdown(body));
+      originalBody = body;
+      baselineBody = serializeBody(ed);
+      rawContent = content;
+      diskContent = content;
+      knownMtime = mtime;
+      loadedPath = path;
+      appState.dirty = false;
+    } catch (err) {
+      console.error('Falha ao ler ficheiro:', err);
+    } finally {
+      if (seq === loadSeq) isLoading = false;
+    }
+  }
+
+  /** Chamado pelo watcher da pasta e quando a janela ganha foco. */
+  async function checkExternal() {
+    const path = loadedPath;
+    if (!path || writing || conflictOpen || isLoading) return;
+    const current = await mtimeOf(path);
+    if (current === null || knownMtime === null || current === knownMtime) return;
+    if (path !== loadedPath || writing) return;
+    if (saveDebounced.pending() || appState.dirty) {
+      await resolveConflict();
+    } else {
+      await loadFile(path);
+    }
+  }
+
+  $effect(() =>
+    registerDoc({
+      getPath: () => loadedPath,
+      flush: async () => {
+        await saveDebounced.flush();
+      },
+      cancel: () => saveDebounced.cancel(),
+      checkExternal,
+    })
+  );
 
   function handleUpdate() {
     if (isLoading || !editor || !loadedPath) return;
     appState.dirty = true;
-    const storage = /** @type {any} */ (editor.storage);
-    const body = /** @type {string} */ (storage.markdown.getMarkdown());
-    const full = injectFrontmatter(body, currentFrontmatter);
-    rawContent = full;
-    saveDebounced(loadedPath, full);
+    saveDebounced(loadedPath);
   }
 
   /** @param {Event} ev */
@@ -108,11 +249,7 @@
     rawContent = target.value;
     if (!loadedPath) return;
     appState.dirty = true;
-    // No raw mode o utilizador edita o ficheiro completo (incluindo frontmatter),
-    // por isso re-extraímos frontmatter a cada mudança para manter sincronizado.
-    const { frontmatter } = extractFrontmatter(target.value);
-    currentFrontmatter = frontmatter;
-    saveDebounced(loadedPath, rawContent);
+    saveDebounced(loadedPath);
   }
 
   $effect(() => {
@@ -167,30 +304,13 @@
     if (!ed || !path) return;
 
     (async () => {
-      saveDebounced.flush();
-      isLoading = true;
-      try {
-        const content = await readTextFile(path);
-        currentBaseDir = dirname(path);
-        // 1) Extrair frontmatter (preservado fora do Tiptap)
-        const { frontmatter, body } = extractFrontmatter(content);
-        currentFrontmatter = frontmatter;
-        // 2) Converter sintaxe Obsidian (wikilinks, embeds, etc) para HTML
-        //    que as extensions reconhecem.
-        const transformed = preprocessObsidianMarkdown(body);
-        ed.commands.setContent(transformed);
-        rawContent = content;
-        loadedPath = path;
-        appState.dirty = false;
-      } catch (err) {
-        console.error('Falha ao ler ficheiro:', err);
-      } finally {
-        isLoading = false;
-      }
+      // Gravar o que estiver pendente do ficheiro anterior antes de trocar.
+      await saveDebounced.flush();
+      await loadFile(path);
     })();
   });
 
-  // Quando sai de raw → preview, sincronizar Tiptap com o conteúdo editado no textarea
+  // Sincronizar Tiptap e textarea ao alternar entre preview e raw.
   let prevRawMode = false;
   $effect(() => {
     const isRaw = rawMode;
@@ -199,19 +319,20 @@
       prevRawMode = isRaw;
       return;
     }
-    if (prevRawMode && !isRaw) {
-      const storage = /** @type {any} */ (ed.storage);
-      const body = /** @type {string} */ (storage.markdown.getMarkdown());
-      const fullCurrent = injectFrontmatter(body, currentFrontmatter);
-      if (rawContent !== fullCurrent) {
-        // Conteúdo do raw foi alterado — sincronizar com Tiptap.
-        // Re-extrair frontmatter e re-aplicar preprocess Obsidian.
-        const { frontmatter, body: rawBody } = extractFrontmatter(rawContent);
+    if (!prevRawMode && isRaw && loadedPath) {
+      // preview → raw: o textarea mostra exatamente o que seria gravado.
+      rawContent = buildFromEditor().full;
+    }
+    if (prevRawMode && !isRaw && loadedPath) {
+      // raw → preview: se o texto mudou, recarregar o Tiptap a partir dele.
+      if (rawContent !== buildFromEditor().full) {
+        const { frontmatter, body } = extractFrontmatter(rawContent);
         currentFrontmatter = frontmatter;
-        const transformed = preprocessObsidianMarkdown(rawBody);
         isLoading = true;
-        ed.commands.setContent(transformed);
+        ed.commands.setContent(preprocessObsidianMarkdown(body));
         isLoading = false;
+        originalBody = body;
+        baselineBody = serializeBody(ed);
       }
     }
     prevRawMode = isRaw;

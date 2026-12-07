@@ -78,6 +78,44 @@ export function replaceAllInTextarea(textarea, query, replacement) {
   return (value.match(new RegExp(escapeRegex(query), 'g')) || []).length;
 }
 
+// ─── Tiptap (WYSIWYG) ────────────────────────────────────────────────
+
+/**
+ * Substitui todas as ocorrências no documento do Tiptap numa única transação.
+ * Só mexe no texto visível: wikilinks, tags, URLs de links e o resto da
+ * sintaxe ficam intactos, e as marks (negrito, itálico...) mantêm-se.
+ * Limitação: não apanha ocorrências partidas entre marks diferentes
+ * (ex. "ab" com o "a" a negrito).
+ * @param {import('@tiptap/core').Editor | null | undefined} editor
+ * @param {string} query
+ * @param {string} replacement
+ * @returns {number}
+ */
+export function replaceAllInEditor(editor, query, replacement) {
+  if (!editor || !query) return 0;
+  const { state } = editor;
+  /** @type {[number, number][]} */
+  const ranges = [];
+  state.doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) return;
+    let i = node.text.indexOf(query);
+    while (i !== -1) {
+      ranges.push([pos + i, pos + i + query.length]);
+      i = node.text.indexOf(query, i + query.length);
+    }
+  });
+  if (ranges.length === 0) return 0;
+  const tr = state.tr;
+  // Do fim para o início, para as posições anteriores não mudarem.
+  for (let k = ranges.length - 1; k >= 0; k--) {
+    const [from, to] = ranges[k];
+    if (replacement) tr.insertText(replacement, from, to);
+    else tr.delete(from, to);
+  }
+  editor.view.dispatch(tr);
+  return ranges.length;
+}
+
 // ─── Window-based (Tiptap + iframe HTML editor) ──────────────────────
 
 /**

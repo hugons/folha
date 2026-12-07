@@ -2,6 +2,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { exists, writeTextFile, rename } from '@tauri-apps/plugin-fs';
 import { todayIso } from './dates.js';
+import { buildRenamedName } from './names.js';
 
 export async function pickFolder() {
   const selected = await open({
@@ -34,7 +35,7 @@ export async function createUntitledNote(folderPath) {
 }
 
 /**
- * Renomeia um ficheiro. O novo nome é sanitizado: adiciona `.md` se faltar.
+ * Renomeia um ficheiro, mantendo a extensão original (`.md`, `.html`...).
  * Falha se o destino já existir (exceto se for o mesmo path).
  * @param {string} oldPath
  * @param {string} folderPath
@@ -42,9 +43,8 @@ export async function createUntitledNote(folderPath) {
  * @returns {Promise<string>} novo caminho
  */
 export async function renameFile(oldPath, folderPath, newName) {
-  let safeName = newName.trim();
-  if (!safeName) throw new Error('Nome vazio');
-  if (!safeName.toLowerCase().endsWith('.md')) safeName += '.md';
+  const oldName = oldPath.substring(oldPath.lastIndexOf('/') + 1);
+  const safeName = buildRenamedName(oldName, newName);
   const newPath = `${folderPath}/${safeName}`;
   if (newPath === oldPath) return oldPath;
   if (await exists(newPath)) throw new Error('Já existe um ficheiro com esse nome');

@@ -43,7 +43,8 @@ export function extractFrontmatter(markdown) {
 export function injectFrontmatter(body, frontmatter) {
   if (!frontmatter) return body;
   // garantir que há separação entre frontmatter e body
+  // Não remover linhas em branco no início do body: fazem parte do ficheiro
+  // original e apagá-las gerava um diff a cada gravação.
   if (!frontmatter.endsWith('\n')) frontmatter += '\n';
-  if (body.startsWith('\n')) body = body.replace(/^\n+/, '');
   return frontmatter + body;
 }

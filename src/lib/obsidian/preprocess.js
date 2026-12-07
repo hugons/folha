@@ -24,8 +24,44 @@ function escapeHtml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/** @param {string} text */
+/**
+ * Aplica as transformações inline só fora de inline code (`...`, ``...``),
+ * para não mexer em `#tag` ou `[[x]]` que estejam dentro de código.
+ * @param {string} text
+ */
 function transformInlinePatterns(text) {
+  // Regra CommonMark: um code span abre com N backticks e fecha na próxima
+  // sequência de exatamente N backticks.
+  const runs = /`+/g;
+  let out = '';
+  let last = 0;
+  /** @type {RegExpExecArray | null} */
+  let open;
+  while ((open = runs.exec(text)) !== null) {
+    const len = open[0].length;
+    /** @type {RegExpExecArray | null} */
+    let close;
+    let end = -1;
+    while ((close = runs.exec(text)) !== null) {
+      if (close[0].length === len) {
+        end = close.index + len;
+        break;
+      }
+    }
+    if (end === -1) {
+      // sem fecho: não é código; continuar a procurar a seguir a esta abertura
+      runs.lastIndex = open.index + len;
+      continue;
+    }
+    out += transformPlainInline(text.substring(last, open.index)) + text.substring(open.index, end);
+    last = end;
+    runs.lastIndex = end;
+  }
+  return out + transformPlainInline(text.substring(last));
+}
+
+/** @param {string} text */
+function transformPlainInline(text) {
   // Embed: ![[target]] — tem de vir ANTES dos wikilinks
   text = text.replace(/!\[\[([^\]\n]+?)\]\]/g, (_, target) => {
     return `<span data-embed data-target="${escapeAttr(target.trim())}"></span>`;
@@ -81,10 +117,11 @@ function transformCallouts(markdown) {
   const out = [];
   let i = 0;
   while (i < lines.length) {
-    const m = lines[i].match(/^>\s*\[!(\w+)\][-+]?\s*(.*)$/);
+    const m = lines[i].match(/^>\s*\[!(\w+)\]([-+]?)\s*(.*)$/);
     if (m) {
       const type = m[1].toLowerCase();
-      const title = m[2] || '';
+      const fold = m[2] || '';
+      const title = m[3] || '';
       const body = [];
       i++;
       while (i < lines.length && /^>\s?/.test(lines[i])) {
@@ -93,7 +130,7 @@ function transformCallouts(markdown) {
       }
       const bodyMd = body.join('\n');
       out.push(
-        `<div data-callout="${escapeAttr(type)}" data-title="${escapeAttr(title)}">\n\n${bodyMd}\n\n</div>`
+        `<div data-callout="${escapeAttr(type)}" data-fold="${escapeAttr(fold)}" data-title="${escapeAttr(title)}">\n\n${bodyMd}\n\n</div>`
       );
     } else {
       out.push(lines[i]);
