@@ -1,4 +1,5 @@
 <script>
+  import { tick } from 'svelte';
   import FileItem from './FileItem.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import { confirm } from '@tauri-apps/plugin-dialog';
@@ -12,6 +13,18 @@
   /** @type {string | null} */
   let renamingPath = $state(null);
 
+  /**
+   * Põe o foco na linha de um ficheiro (depois de renomear/apagar), para quem
+   * usa teclado não ficar sem foco nenhum.
+   * @param {string} path
+   */
+  async function focusRow(path) {
+    await tick();
+    /** @type {HTMLElement | null} */ (
+      document.querySelector(`.file-list button.row[data-path="${CSS.escape(path)}"]`)
+    )?.focus();
+  }
+
   /** @param {{ name: string, path: string, mtime: Date | null }} file */
   function handleSelect(file) {
     appState.activeFile = file.path;
@@ -23,14 +36,17 @@
   }
 
   function handleCancelRename() {
+    const path = renamingPath;
     renamingPath = null;
+    if (path) focusRow(path);
   }
 
   /**
    * @param {{ name: string, path: string, mtime: Date | null }} file
    * @param {string} newName
+   * @param {boolean} [viaKeyboard] confirmado com Enter (não por blur)
    */
-  async function handleCommitRename(file, newName) {
+  async function handleCommitRename(file, newName, viaKeyboard = false) {
     const wasRenaming = renamingPath === file.path;
     if (!wasRenaming) return;
     renamingPath = null;
@@ -42,9 +58,11 @@
       const newPath = await renameFile(file.path, appState.folderPath, newName);
       if (appState.activeFile === file.path) appState.activeFile = newPath;
       await fileList.refresh(appState.folderPath);
+      if (viaKeyboard) await focusRow(newPath);
     } catch (err) {
       console.error('Falha ao renomear:', err);
       await fileList.refresh(appState.folderPath);
+      if (viaKeyboard) await focusRow(file.path);
     }
   }
 
@@ -71,24 +89,28 @@
     try {
       // Gravar o pendente antes (o Lixo fica com a versão mais recente) e
       // descartar o que vier depois, senão o autosave recriava o ficheiro.
+      // Para onde vai o foco depois: o ficheiro seguinte (ou o anterior).
+      const idx = fileList.files.findIndex((f) => f.path === file.path);
+      const neighbour = fileList.files[idx + 1] ?? fileList.files[idx - 1];
       await flushDoc(file.path);
       await invoke('trash_file', { path: file.path });
       cancelDoc(file.path);
       if (appState.activeFile === file.path) appState.activeFile = null;
       if (renamingPath === file.path) renamingPath = null;
       if (appState.folderPath) await fileList.refresh(appState.folderPath);
+      if (neighbour) await focusRow(neighbour.path);
     } catch (err) {
       console.error('Falha ao apagar:', err);
     }
   }
 </script>
 
-<aside class="sidebar" data-tauri-drag-region>
+<aside class="sidebar" aria-label="Pasta e ficheiros" data-tauri-drag-region>
   <div class="picker-row">
     <FolderPicker />
   </div>
 
-  <ul class="file-list">
+  <ul class="file-list" aria-label="Ficheiros">
     {#each fileList.files as file (file.path)}
       <FileItem
         {file}

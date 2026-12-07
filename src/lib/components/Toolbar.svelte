@@ -121,7 +121,7 @@
 
 <div class="toolbar">
   {#if onBack}
-    <button type="button" class="back" title="Voltar" onclick={onBack}>
+    <button type="button" class="back" title="Voltar" onclick={onBack} aria-label="Voltar">
       <ArrowLeft size={14} />
     </button>
     <div class="sep"></div>
@@ -134,6 +134,9 @@
       {disabled}
       title="Negrito (⌘B)"
       onclick={() => run((c) => c.toggleBold())}
+      aria-label="Negrito"
+      aria-keyshortcuts="Meta+B"
+      aria-pressed={!!active.bold}
     >
       <Bold size={14} />
     </button>
@@ -143,6 +146,9 @@
       {disabled}
       title="Itálico (⌘I)"
       onclick={() => run((c) => c.toggleItalic())}
+      aria-label="Itálico"
+      aria-keyshortcuts="Meta+I"
+      aria-pressed={!!active.italic}
     >
       <Italic size={14} />
     </button>
@@ -152,6 +158,9 @@
       {disabled}
       title="Riscado (⌘⇧X)"
       onclick={() => run((c) => c.toggleStrike())}
+      aria-label="Riscado"
+      aria-keyshortcuts="Meta+Shift+X"
+      aria-pressed={!!active.strike}
     >
       <Strikethrough size={14} />
     </button>
@@ -161,6 +170,9 @@
       {disabled}
       title="Código inline (⌘E)"
       onclick={() => run((c) => c.toggleCode())}
+      aria-label="Código inline"
+      aria-keyshortcuts="Meta+E"
+      aria-pressed={!!active.code}
     >
       <Code size={14} />
     </button>
@@ -175,6 +187,9 @@
       {disabled}
       title="Título 1 (⌘⌥1)"
       onclick={() => run((c) => c.toggleHeading({ level: 1 }))}
+      aria-label="Título 1"
+      aria-keyshortcuts="Meta+Alt+1"
+      aria-pressed={!!active.h1}
     >
       <Heading1 size={14} />
     </button>
@@ -184,6 +199,9 @@
       {disabled}
       title="Título 2 (⌘⌥2)"
       onclick={() => run((c) => c.toggleHeading({ level: 2 }))}
+      aria-label="Título 2"
+      aria-keyshortcuts="Meta+Alt+2"
+      aria-pressed={!!active.h2}
     >
       <Heading2 size={14} />
     </button>
@@ -193,6 +211,9 @@
       {disabled}
       title="Título 3 (⌘⌥3)"
       onclick={() => run((c) => c.toggleHeading({ level: 3 }))}
+      aria-label="Título 3"
+      aria-keyshortcuts="Meta+Alt+3"
+      aria-pressed={!!active.h3}
     >
       <Heading3 size={14} />
     </button>
@@ -207,6 +228,9 @@
       {disabled}
       title="Lista (⌘⇧8)"
       onclick={() => run((c) => c.toggleBulletList())}
+      aria-label="Lista"
+      aria-keyshortcuts="Meta+Shift+8"
+      aria-pressed={!!active.bulletList}
     >
       <List size={14} />
     </button>
@@ -216,6 +240,9 @@
       {disabled}
       title="Lista numerada (⌘⇧7)"
       onclick={() => run((c) => c.toggleOrderedList())}
+      aria-label="Lista numerada"
+      aria-keyshortcuts="Meta+Shift+7"
+      aria-pressed={!!active.orderedList}
     >
       <ListOrdered size={14} />
     </button>
@@ -225,6 +252,8 @@
       {disabled}
       title="Lista de tarefas"
       onclick={() => run((c) => c.toggleTaskList())}
+      aria-label="Lista de tarefas"
+      aria-pressed={!!active.taskList}
     >
       <ListTodo size={14} />
     </button>
@@ -234,6 +263,9 @@
       {disabled}
       title="Citação (⌘⇧B)"
       onclick={() => run((c) => c.toggleBlockquote())}
+      aria-label="Citação"
+      aria-keyshortcuts="Meta+Shift+B"
+      aria-pressed={!!active.blockquote}
     >
       <Quote size={14} />
     </button>
@@ -243,6 +275,9 @@
       {disabled}
       title="Bloco de código (⌘⌥C)"
       onclick={() => run((c) => c.toggleCodeBlock())}
+      aria-label="Bloco de código"
+      aria-keyshortcuts="Meta+Alt+C"
+      aria-pressed={!!active.codeBlock}
     >
       <Braces size={14} />
     </button>
@@ -251,6 +286,7 @@
       {disabled}
       title="Linha horizontal"
       onclick={() => run((c) => c.setHorizontalRule())}
+      aria-label="Linha horizontal"
     >
       <Minus size={14} />
     </button>
@@ -265,6 +301,8 @@
       {disabled}
       title="Link"
       onclick={openLinkDialog}
+      aria-label="Link"
+      aria-pressed={!!active.link}
     >
       <LinkIcon size={14} />
     </button>
@@ -273,6 +311,7 @@
       {disabled}
       title="Imagem"
       onclick={openImageDialog}
+      aria-label="Imagem"
     >
       <ImageIcon size={14} />
     </button>
@@ -282,6 +321,7 @@
       title="Tabela 3×3"
       onclick={() =>
         run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))}
+      aria-label="Tabela 3×3"
     >
       <TableIcon size={14} />
     </button>
@@ -294,6 +334,8 @@
       class:is-active={rawMode}
       title={rawMode ? 'Vista formatada' : 'Markdown puro'}
       onclick={onToggleRaw}
+      aria-label="Markdown puro"
+      aria-pressed={rawMode}
     >
       <FileCode2 size={14} />
     </button>

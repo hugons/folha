@@ -3,6 +3,7 @@
   import { fileList } from '$lib/stores/fileList.svelte.js';
   import { pickFolder } from '$lib/utils/files.js';
   import { invoke } from '@tauri-apps/api/core';
+  import { tick } from 'svelte';
   import { Folder, FolderPlus, Check, ChevronDown } from 'lucide-svelte';
 
   let open = $state(false);
@@ -30,18 +31,77 @@
     menuStyle = `top: ${r.bottom + 6}px; left: ${r.left}px; min-width: ${minWidth}px;`;
   }
 
-  function toggle() {
-    if (!open) updateMenuPos();
-    open = !open;
+  /** @type {HTMLButtonElement | undefined} */
+  let triggerEl = $state();
+
+  function menuItems() {
+    return /** @type {HTMLElement[]} */ ([...(menuEl?.querySelectorAll('[role="menuitem"]') ?? [])]);
   }
 
-  function close() {
+  /** @param {number} i */
+  function focusItem(i) {
+    const items = menuItems();
+    if (items.length === 0) return;
+    items[(i + items.length) % items.length].focus();
+  }
+
+  /** @param {'first' | 'last'} [where] */
+  async function openMenu(where = 'first') {
+    updateMenuPos();
+    open = true;
+    await tick();
+    focusItem(where === 'first' ? 0 : -1);
+  }
+
+  function toggle() {
+    if (open) close(true);
+    else openMenu();
+  }
+
+  /** @param {boolean} [returnFocus] devolver o foco ao botão (teclado/Esc) */
+  function close(returnFocus = false) {
     open = false;
+    if (returnFocus) triggerEl?.focus();
+  }
+
+  /** @param {KeyboardEvent} ev */
+  function handleTriggerKey(ev) {
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      openMenu('first');
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      openMenu('last');
+    }
+  }
+
+  /**
+   * Navegação no menu (padrão ARIA menu button): ↑/↓, Home/End, Tab fecha.
+   * @param {KeyboardEvent} ev
+   */
+  function handleMenuKey(ev) {
+    const items = menuItems();
+    const i = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      focusItem(i + 1);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      focusItem(i - 1);
+    } else if (ev.key === 'Home') {
+      ev.preventDefault();
+      focusItem(0);
+    } else if (ev.key === 'End') {
+      ev.preventDefault();
+      focusItem(-1);
+    } else if (ev.key === 'Tab') {
+      close();
+    }
   }
 
   /** @param {string} path */
   async function selectRecent(path) {
-    close();
+    close(true);
     if (path === appState.folderPath) return;
     try {
       await invoke('allow_folder_scope', { path });
@@ -54,7 +114,7 @@
   }
 
   async function chooseNew() {
-    close();
+    close(true);
     const path = await pickFolder();
     if (!path) return;
     await appState.setFolder(path);
@@ -74,7 +134,7 @@
   function handleKey(ev) {
     if (open && ev.key === 'Escape') {
       ev.preventDefault();
-      close();
+      close(true);
     }
   }
 
@@ -91,16 +151,43 @@
 />
 
 <div class="picker" bind:this={rootEl}>
-  <button type="button" class="trigger" onclick={toggle} class:open>
+  <button
+    type="button"
+    class="trigger"
+    bind:this={triggerEl}
+    onclick={toggle}
+    onkeydown={handleTriggerKey}
+    aria-haspopup="menu"
+    aria-expanded={open}
+    aria-controls={open ? 'folder-menu' : undefined}
+    aria-label={`Pasta: ${currentName || 'nenhuma'}. Mudar de pasta`}
+    class:open
+  >
     <span class="name">{currentName || 'Nenhuma pasta'}</span>
     <span class="chev"><ChevronDown size={14} /></span>
   </button>
 </div>
 
 {#if open}
-  <div class="menu" role="menu" bind:this={menuEl} style={menuStyle}>
+  <div
+    class="menu"
+    id="folder-menu"
+    role="menu"
+    aria-label="Pastas"
+    tabindex="-1"
+    bind:this={menuEl}
+    style={menuStyle}
+    onkeydown={handleMenuKey}
+  >
     {#if appState.folderPath}
-      <button type="button" class="item current" role="menuitem" onclick={close}>
+      <button
+        type="button"
+        class="item current"
+        role="menuitem"
+        tabindex="-1"
+        aria-current="true"
+        onclick={() => close(true)}
+      >
         <span class="icon"><Folder size={15} strokeWidth={1.6} /></span>
         <span class="label">
           <span class="n">{currentName}</span>
@@ -111,12 +198,14 @@
     {/if}
 
     {#if others.length > 0}
-      <div class="sep-label">Recentes</div>
+      <div class="sep-label" id="folder-menu-recent" aria-hidden="true">Recentes</div>
       {#each others as p (p)}
         <button
           type="button"
           class="item"
           role="menuitem"
+          tabindex="-1"
+          aria-describedby="folder-menu-recent"
           onclick={() => selectRecent(p)}
         >
           <span class="icon"><Folder size={15} strokeWidth={1.6} /></span>
@@ -128,8 +217,8 @@
       {/each}
     {/if}
 
-    <div class="sep"></div>
-    <button type="button" class="item action" role="menuitem" onclick={chooseNew}>
+    <div class="sep" role="separator"></div>
+    <button type="button" class="item action" role="menuitem" tabindex="-1" onclick={chooseNew}>
       <span class="icon"><FolderPlus size={15} strokeWidth={1.6} /></span>
       <span class="label">
         <span class="n">Escolher outra pasta…</span>

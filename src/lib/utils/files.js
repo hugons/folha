@@ -1,17 +1,15 @@
-import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { exists, writeTextFile, rename } from '@tauri-apps/plugin-fs';
 import { todayIso } from './dates.js';
 import { buildRenamedName } from './names.js';
 
+/**
+ * Abre o diálogo nativo de pasta. A escolha e a autorização são feitas no
+ * Rust (`pick_folder`), para o JS não conseguir autorizar pastas sozinho.
+ * @returns {Promise<string | null>}
+ */
 export async function pickFolder() {
-  const selected = await open({
-    directory: true,
-    multiple: false,
-  });
-  if (!selected) return null;
-  await invoke('allow_folder_scope', { path: selected });
-  return selected;
+  return invoke('pick_folder');
 }
 
 /**

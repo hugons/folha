@@ -10,7 +10,7 @@
    *   editing: boolean,
    *   onSelect: (file: FileEntry) => void,
    *   onStartRename: (file: FileEntry) => void,
-   *   onCommitRename: (file: FileEntry, newName: string) => void,
+   *   onCommitRename: (file: FileEntry, newName: string, viaKeyboard?: boolean) => void,
    *   onCancelRename: () => void,
    *   onRequestDelete: (file: FileEntry) => void
    * }} Props
@@ -41,7 +41,7 @@
     }
   });
 
-  async function handleContextMenu(/** @type {MouseEvent} */ ev) {
+  async function handleContextMenu(/** @type {Event} */ ev) {
     ev.preventDefault();
     const renameItem = await MenuItem.new({
       text: 'Renomear',
@@ -55,10 +55,34 @@
     await menu.popup();
   }
 
+  /**
+   * Atalhos na linha do ficheiro:
+   * F2 renomear, ⌘⌫ apagar, ⇧F10 menu de contexto, ↑/↓ navegar na lista.
+   * @param {KeyboardEvent} ev
+   */
+  function handleRowKeydown(ev) {
+    if (ev.key === 'F2') {
+      ev.preventDefault();
+      onStartRename(file);
+    } else if (ev.key === 'Backspace' && ev.metaKey) {
+      ev.preventDefault();
+      onRequestDelete(file);
+    } else if (ev.key === 'F10' && ev.shiftKey) {
+      handleContextMenu(ev);
+    } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      const rows = /** @type {HTMLElement[]} */ ([
+        ...document.querySelectorAll('.file-list button.row'),
+      ]);
+      const i = rows.indexOf(/** @type {HTMLElement} */ (ev.currentTarget));
+      rows[ev.key === 'ArrowDown' ? i + 1 : i - 1]?.focus();
+    }
+  }
+
   function handleKeydown(/** @type {KeyboardEvent} */ ev) {
     if (ev.key === 'Enter') {
       ev.preventDefault();
-      onCommitRename(file, draftName);
+      onCommitRename(file, draftName, true);
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
       onCancelRename();
@@ -75,6 +99,7 @@
     <input
       bind:this={inputEl}
       bind:value={draftName}
+      aria-label={`Novo nome para ${displayName}`}
       onkeydown={handleKeydown}
       onblur={() => onCommitRename(file, draftName)}
     />
@@ -82,8 +107,12 @@
     <button
       type="button"
       class="row"
+      data-path={file.path}
+      aria-current={active ? 'page' : undefined}
+      aria-keyshortcuts="F2 Meta+Backspace Shift+F10"
       onclick={() => onSelect(file)}
       ondblclick={() => onStartRename(file)}
+      onkeydown={handleRowKeydown}
     >
       <span class="name">{displayName}</span>
       <span class="date">{relativeDate(file.mtime)}</span>

@@ -27,16 +27,44 @@
   let value = $state('');
   /** @type {HTMLInputElement | undefined} */
   let inputEl = $state();
+  /** @type {HTMLDivElement | undefined} */
+  let dialogEl = $state();
+  const uid = `dlg-${Math.random().toString(36).slice(2, 8)}`;
 
   $effect(() => {
-    if (open) {
-      value = defaultValue;
-      queueMicrotask(() => {
-        inputEl?.focus();
-        inputEl?.select();
-      });
-    }
+    if (!open) return;
+    // Guardar quem tinha o foco para o devolver ao fechar.
+    const previous = /** @type {HTMLElement | null} */ (document.activeElement);
+    value = defaultValue;
+    queueMicrotask(() => {
+      inputEl?.focus();
+      inputEl?.select();
+    });
+    return () => {
+      if (previous && document.contains(previous)) previous.focus();
+    };
   });
+
+  /**
+   * Manter o Tab dentro do diálogo (é modal).
+   * @param {KeyboardEvent} ev
+   */
+  function trapTab(ev) {
+    if (ev.key !== 'Tab' || !dialogEl) return;
+    const focusables = /** @type {HTMLElement[]} */ ([
+      ...dialogEl.querySelectorAll('input, button:not([disabled])'),
+    ]);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (ev.shiftKey && document.activeElement === first) {
+      ev.preventDefault();
+      last.focus();
+    } else if (!ev.shiftKey && document.activeElement === last) {
+      ev.preventDefault();
+      first.focus();
+    }
+  }
 
   /** @param {KeyboardEvent} ev */
   function handleKeydown(ev) {
@@ -61,14 +89,17 @@
     class="dialog"
     role="dialog"
     aria-modal="true"
-    aria-label={title}
+    aria-labelledby={`${uid}-title`}
     tabindex="-1"
+    bind:this={dialogEl}
+    onkeydown={trapTab}
     onmousedown={(e) => e.stopPropagation()}
   >
-    <h2>{title}</h2>
-    {#if label}<label for="dialog-input">{label}</label>{/if}
+    <h2 id={`${uid}-title`}>{title}</h2>
+    {#if label}<label for={`${uid}-input`}>{label}</label>{/if}
     <input
-      id="dialog-input"
+      id={`${uid}-input`}
+      aria-label={label ? undefined : title}
       bind:this={inputEl}
       bind:value
       {placeholder}

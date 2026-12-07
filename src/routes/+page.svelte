@@ -348,6 +348,7 @@
         class="external-back"
         onclick={handleBackFromExternal}
         title="Voltar"
+        aria-label="Voltar"
       >
         <ArrowLeft size={14} />
         <span>Voltar</span>
@@ -382,6 +383,9 @@
       ? 'Mostrar sidebar (⌘\\)'
       : 'Esconder sidebar (⌘\\)'}
     onclick={() => appState.toggleSidebar()}
+    aria-label={appState.sidebarCollapsed ? 'Mostrar sidebar' : 'Esconder sidebar'}
+    aria-keyshortcuts="Meta+\"
+    aria-expanded={!appState.sidebarCollapsed}
   >
     {#if appState.sidebarCollapsed}
       <PanelLeftOpen strokeWidth={1.6} />

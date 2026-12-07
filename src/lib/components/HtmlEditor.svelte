@@ -431,21 +431,23 @@
     <div class="edit-bar" aria-hidden="true"></div>
 
     <div class="fmt-toolbar">
-      <button type="button" title="Negrito (⌘B)" onclick={() => exec('bold')}>
+      <button type="button" title="Negrito (⌘B)" onclick={() => exec('bold')} aria-label="Negrito" aria-keyshortcuts="Meta+B">
         <Bold size={14} />
       </button>
-      <button type="button" title="Itálico (⌘I)" onclick={() => exec('italic')}>
+      <button type="button" title="Itálico (⌘I)" onclick={() => exec('italic')} aria-label="Itálico" aria-keyshortcuts="Meta+I">
         <Italic size={14} />
       </button>
       <button
         type="button"
         title="Sublinhado (⌘U)"
         onclick={() => exec('underline')}
+        aria-label="Sublinhado"
+        aria-keyshortcuts="Meta+U"
       >
         <Underline size={14} />
       </button>
       <div class="sep"></div>
-      <button type="button" title="Duplicar bloco" onclick={duplicateBlock}>
+      <button type="button" title="Duplicar bloco" onclick={duplicateBlock} aria-label="Duplicar bloco">
         <CopyPlus size={14} />
       </button>
       <div class="sep"></div>
@@ -453,6 +455,7 @@
         type="button"
         title="Colar texto sem formatação"
         onclick={pasteAsText}
+        aria-label="Colar texto sem formatação"
       >
         <ClipboardType size={14} />
       </button>
@@ -466,6 +469,7 @@
         class="action-btn"
         onclick={handleSaveClick}
         title="Guardar"
+        aria-label="Guardar"
       >
         <Save size={14} />
         <span>Guardar</span>
@@ -476,6 +480,8 @@
       class="action-btn"
       onclick={toggleEdit}
       title={editMode ? 'Concluir edição' : 'Editar'}
+      aria-label="Editar"
+      aria-pressed={editMode}
     >
       {#if editMode}
         <Check size={14} />

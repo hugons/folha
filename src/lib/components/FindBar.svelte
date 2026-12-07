@@ -71,6 +71,8 @@
         bind:this={queryEl}
         bind:value={query}
         onkeydown={handleQueryKey}
+        aria-label="Pesquisar"
+        aria-describedby="find-status"
         placeholder="Pesquisar…"
         spellcheck="false"
         autocomplete="off"
@@ -81,6 +83,8 @@
         title="Anterior (⇧↩)"
         onclick={() => onFindPrev(query)}
         disabled={!query}
+        aria-label="Anterior"
+        aria-keyshortcuts="Shift+Enter"
       >
         <ChevronUp size={14} />
       </button>
@@ -90,6 +94,8 @@
         title="Próximo (↩)"
         onclick={() => onFindNext(query)}
         disabled={!query}
+        aria-label="Próximo"
+        aria-keyshortcuts="Enter"
       >
         <ChevronDown size={14} />
       </button>
@@ -99,6 +105,8 @@
         class:is-active={replaceVisible}
         title="Substituir"
         onclick={onToggleReplace}
+        aria-label="Substituir"
+        aria-pressed={replaceVisible}
       >
         <Replace size={14} />
       </button>
@@ -107,6 +115,8 @@
         class="icon-btn close"
         title="Fechar (Esc)"
         onclick={onClose}
+        aria-label="Fechar"
+        aria-keyshortcuts="Escape"
       >
         <X size={14} />
       </button>
@@ -117,6 +127,7 @@
         <input
           bind:value={replaceQuery}
           onkeydown={handleReplaceKey}
+          aria-label="Substituir por"
           placeholder="Substituir por…"
           spellcheck="false"
           autocomplete="off"
@@ -140,9 +151,11 @@
       </div>
     {/if}
 
-    {#if message}
-      <div class="msg">{message}</div>
-    {/if}
+    <!-- Sempre presente: um live region só é anunciado se já existir no DOM
+         antes de o texto mudar. -->
+    <div id="find-status" class="msg" class:empty={!message} role="status" aria-live="polite">
+      {message}
+    </div>
   </div>
 {/if}
 
@@ -231,5 +244,9 @@
     padding: 0 4px;
     font-size: 11px;
     color: var(--text-secondary);
+  }
+  .msg.empty {
+    margin: 0;
+    padding: 0;
   }
 </style>
