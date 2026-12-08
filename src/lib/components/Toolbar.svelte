@@ -27,9 +27,10 @@
    * @type {{
    *   editor: Editor | null,
    *   rawMode?: boolean,
+   *   fixed?: boolean,
    * }}
    */
-  let { editor, rawMode = false } = $props();
+  let { editor, rawMode = false, fixed = false } = $props();
 
   /** @type {HTMLDivElement | undefined} */
   let barEl = $state();
@@ -39,6 +40,7 @@
   const GAP = 8;
 
   function reposition() {
+    if (fixed) return;
     const ed = editor;
     if (!ed || rawMode || ed.isDestroyed || !ed.isFocused) {
       visible = false;
@@ -198,13 +200,14 @@
 <div
   bind:this={barEl}
   class="toolbar"
-  class:visible
-  style:top="{pos.top}px"
-  style:left="{pos.left}px"
+  class:visible={visible || fixed}
+  class:fixed
+  style:top={fixed ? null : `${pos.top}px`}
+  style:left={fixed ? null : `${pos.left}px`}
   role="toolbar"
   aria-label="Formatação"
-  aria-hidden={!visible}
-  inert={!visible}
+  aria-hidden={!(visible || fixed)}
+  inert={!(visible || fixed)}
   onmousedown={(e) => e.preventDefault()}
 >
 
@@ -453,6 +456,16 @@
     opacity: 1;
     pointer-events: auto;
     transform: none;
+  }
+  /* Fixa: pílula centrada no fundo da folha (preferência no menu). */
+  .toolbar.fixed {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    padding: 4px 8px;
+    transition: none;
   }
   @media (prefers-reduced-motion: reduce) {
     .toolbar {

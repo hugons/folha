@@ -20,6 +20,7 @@
   } from '$lib/stores/appState.svelte.js';
   import { fileList } from '$lib/stores/fileList.svelte.js';
   import { pickFolder } from '$lib/utils/files.js';
+  import { installAppMenu } from '$lib/utils/appMenu.js';
   import { flushAll, checkExternalAll } from '$lib/utils/openDocs.js';
   import { toast } from '$lib/stores/toast.svelte.js';
   import Toast from '$lib/components/Toast.svelte';
@@ -37,6 +38,9 @@
 
   /** @type {import('@tiptap/core').Editor | null} */
   let editor = $state(null);
+
+  /** @type {import('@tauri-apps/api/menu').CheckMenuItem | null} */
+  let toolbarMenuItem = null;
 
   let lastExternalPath = '';
   let lastExternalAt = 0;
@@ -101,6 +105,15 @@
         toast.error('Não foi possível abrir a última pasta.');
       }
 
+      try {
+        toolbarMenuItem = await installAppMenu({
+          checked: appState.toolbarFixed,
+          onToggle: (checked) => appState.setToolbarFixed(checked),
+        });
+      } catch (err) {
+        console.error('Falha a criar o menu:', err);
+      }
+
       const fn = await listen('open-file', async (ev) => {
         await openExternalFile(String(ev.payload));
       });
@@ -124,6 +137,12 @@
   $effect(() => {
     const title = appState.dirty ? '• Folha' : 'Folha';
     getCurrentWindow().setTitle(title);
+  });
+
+  // Manter o visto do menu alinhado com o estado (ex.: preferência carregada).
+  $effect(() => {
+    const fixed = appState.toolbarFixed;
+    toolbarMenuItem?.setChecked(fixed).catch(() => {});
   });
 
   // Aplicar nível de zoom à webview sempre que muda.
@@ -380,7 +399,7 @@
       {#if isHtmlFile(appState.externalFile)}
         <div class="html-area"><HtmlEditor filePath={appState.externalFile} /></div>
       {:else}
-        <main class="editor-area">
+        <main class="editor-area" class:toolbar-fixed={appState.toolbarFixed}>
           <div class="editor-scroll">
             <Editor
               filePath={appState.externalFile}
@@ -388,7 +407,7 @@
               onEditorReady={(e) => (editor = e)}
             />
           </div>
-          <Toolbar {editor} rawMode={appState.rawMode} />
+          <Toolbar {editor} rawMode={appState.rawMode} fixed={appState.toolbarFixed} />
         </main>
       {/if}
     </section>
@@ -419,7 +438,7 @@
       {#if appState.activeFile && isHtmlFile(appState.activeFile)}
         <div class="html-area"><HtmlEditor filePath={appState.activeFile} /></div>
       {:else}
-        <main class="editor-area">
+        <main class="editor-area" class:toolbar-fixed={appState.toolbarFixed}>
           <div class="editor-scroll">
             {#if appState.activeFile}
               <Editor
@@ -432,7 +451,7 @@
             {/if}
           </div>
           {#if appState.activeFile}
-            <Toolbar {editor} rawMode={appState.rawMode} />
+            <Toolbar {editor} rawMode={appState.rawMode} fixed={appState.toolbarFixed} />
           {/if}
         </main>
       {/if}
@@ -505,6 +524,11 @@
     inset: 0;
     overflow-y: auto;
     padding-bottom: 48px;
+  }
+  /* Barra fixa: a área de texto acaba antes dela, nunca fica tapada. */
+  .editor-area.toolbar-fixed .editor-scroll {
+    bottom: 60px;
+    padding-bottom: 16px;
   }
 
   /* Zona de drag no topo da janela (por cima da mesa/sidebar). A barra de

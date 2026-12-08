@@ -6,6 +6,7 @@ const KEY_FOLDER = 'folderPath';
 const KEY_RECENT = 'recentFolders';
 const KEY_COLLAPSED = 'sidebarCollapsed';
 const KEY_ZOOM = 'zoom';
+const KEY_TOOLBAR_FIXED = 'toolbarFixed';
 const MAX_RECENTS = 6; // pasta atual + 5 outras
 
 export const ZOOM_MIN = 0.5;
@@ -32,6 +33,8 @@ class AppState {
   sidebarCollapsed = $state(false);
   /** Nível de zoom da janela (1.0 = 100%). Persistido. */
   zoom = $state(1.0);
+  /** Barra de formatação fixa em baixo (true) ou só com seleção (false). Persistido. */
+  toolbarFixed = $state(false);
   /** Raw markdown vs preview WYSIWYG — volátil por sessão */
   rawMode = $state(false);
   /** Aviso a mostrar no ecrã de boas-vindas (ex.: a pasta desapareceu). */
@@ -43,6 +46,8 @@ class AppState {
     const recent = /** @type {string[] | undefined} */ (await store.get(KEY_RECENT));
     const collapsed = /** @type {boolean | undefined} */ (await store.get(KEY_COLLAPSED));
     const zoom = /** @type {number | undefined} */ (await store.get(KEY_ZOOM));
+    const toolbarFixed = /** @type {boolean | undefined} */ (await store.get(KEY_TOOLBAR_FIXED));
+    if (typeof toolbarFixed === 'boolean') this.toolbarFixed = toolbarFixed;
     if (Array.isArray(recent)) this.recentFolders = recent;
     if (typeof collapsed === 'boolean') this.sidebarCollapsed = collapsed;
     if (typeof zoom === 'number' && zoom >= ZOOM_MIN && zoom <= ZOOM_MAX) {
@@ -113,6 +118,13 @@ class AppState {
     const store = await getStore();
     this.sidebarCollapsed = !this.sidebarCollapsed;
     await store.set(KEY_COLLAPSED, this.sidebarCollapsed);
+  }
+
+  /** @param {boolean} value */
+  async setToolbarFixed(value) {
+    this.toolbarFixed = value;
+    const store = await getStore();
+    await store.set(KEY_TOOLBAR_FIXED, value);
   }
 
   /** @param {number} value */
